@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefaultItemExcludes>$(DefaultItemExcludes);ClientApp/node_modules/**</DefaultItemExcludes>
+    <NpmCommand Condition="'$(OS)' == 'Windows_NT'">npm.cmd</NpmCommand>
+    <NpmCommand Condition="'$(OS)' != 'Windows_NT'">npm</NpmCommand>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Remove="ClientApp/**;wwwroot/assets/app.js" />
+    <Content Include="wwwroot/assets/app.js" />
+  </ItemGroup>
+
+  <Target Name="BuildReact" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('ClientApp/node_modules/esbuild/package.json')"
+           Text="Install React dependencies first: $(NpmCommand) --prefix ClientApp ci (from the Booking.Api directory)." />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)/ClientApp" Command="$(NpmCommand) run build" />
+  </Target>
+</Project>
