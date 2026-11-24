@@ -5,8 +5,10 @@
     "build": "esbuild src/main.jsx --bundle --minify --outfile=../wwwroot/assets/app.js"
   },
   "dependencies": {
+    "konva": "10.11.0",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "react-konva": "19.2.7"
   },
   "devDependencies": {
     "esbuild": "0.25.12"

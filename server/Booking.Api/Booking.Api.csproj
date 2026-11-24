@@ -9,8 +9,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Remove="ClientApp/**;wwwroot/assets/app.js" />
-    <Content Include="wwwroot/assets/app.js" />
+    <Content Remove="ClientApp/**;wwwroot/assets/app.js;wwwroot/assets/app.css" />
+    <Content Include="wwwroot/assets/app.js;wwwroot/assets/app.css" />
   </ItemGroup>
 
   <Target Name="BuildReact" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">

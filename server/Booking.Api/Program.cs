@@ -5,5 +5,6 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapGet("/api/health", () => new { status = "ok" });
+app.MapFallbackToFile("/add_room", "index.html");
 
 app.Run();

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { RoomEditor } from './RoomEditor.jsx';
+import './room-editor.css';
 
 function App() {
   const [status, setStatus] = useState('');
@@ -33,8 +35,10 @@ function App() {
         Проверить API
       </button>
       <p role="status">{status}</p>
+      <p><a href="/add_room">Открыть редактор зала</a></p>
     </main>
   );
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+const isRoomEditor = window.location.pathname.replace(/\/$/, '') === '/add_room';
+createRoot(document.getElementById('root')).render(isRoomEditor ? <RoomEditor /> : <App />);
