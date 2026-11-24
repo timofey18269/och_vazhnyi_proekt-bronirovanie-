@@ -1,5 +1,5 @@
-export const planWidth = 1280;
-export const planHeight = 826;
+export const planWidth = 5200;
+export const planHeight = 3600;
 export const gridSize = 20;
 
 export function distance(first, second) {
@@ -228,24 +228,46 @@ function validOutline(polygon) {
 export function wallFits(wall, polygon) {
   if (distance(wall.start, wall.end) < 8) return false;
   const points = flattenEdge(wall);
-  if (!points.every((point) => withinPolygon(point, polygon))) return false;
-  return points.slice(1).every((end, index) => {
-    const start = points[index];
-    const cuts = [0, 1];
-    polygon.forEach((from, edgeIndex) => {
-      const to = polygon[(edgeIndex + 1) % polygon.length];
-      const t = intersectionFraction(start, end, from, to);
-      if (t !== null) cuts.push(t);
-    });
-    cuts.sort((first, second) => first - second);
-    return cuts.slice(1).every((cut, cutIndex) => {
-      const t = (cuts[cutIndex] + cut) / 2;
-      return withinPolygon({
-        x: start.x + (end.x - start.x) * t,
-        y: start.y + (end.y - start.y) * t,
-      }, polygon);
+  return points.every((point) => withinPolygon(point, polygon))
+    && points.slice(1).every((end, index) => segmentFits(points[index], end, polygon));
+}
+
+function segmentFits(start, end, polygon) {
+  const cuts = [0, 1];
+  polygon.forEach((from, edgeIndex) => {
+    const to = polygon[(edgeIndex + 1) % polygon.length];
+    const t = intersectionFraction(start, end, from, to);
+    if (t !== null) cuts.push(t);
+  });
+  cuts.sort((first, second) => first - second);
+  return cuts.slice(1).every((cut, cutIndex) => {
+    const t = (cuts[cutIndex] + cut) / 2;
+    return withinPolygon({
+      x: start.x + (end.x - start.x) * t,
+      y: start.y + (end.y - start.y) * t,
+    }, polygon);
+  });
+}
+
+function tableFits(table, polygon) {
+  const halfWidth = table.width / 2;
+  const halfHeight = table.height / 2;
+  const radius = table.cornerRadius;
+  const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+  const angle = table.angle * Math.PI / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const points = corners.flatMap(([sideX, sideY], index) => {
+    const samples = radius ? 7 : 1;
+    return Array.from({ length: samples }, (_, step) => {
+      const arc = (index + step / 6) * Math.PI / 2;
+      const x = sideX * (halfWidth - radius) + radius * Math.cos(arc);
+      const y = sideY * (halfHeight - radius) + radius * Math.sin(arc);
+      return { x: table.x + cos * x - sin * y, y: table.y + sin * x + cos * y };
     });
   });
+  return points.every((point, index) => withinPolygon(point, polygon)
+    && segmentFits(point, points[(index + 1) % points.length], polygon));
 }
 
 export function planError(plan) {
@@ -254,6 +276,9 @@ export function planError(plan) {
   if (!validOutline(polygon)) return 'Контур должен быть внутри поля и не должен пересекать сам себя.';
   if (plan.walls.some((wall) => !wallFits(wall, polygon))) {
     return 'Внутренняя стена должна целиком находиться в пределах зала и иметь длину.';
+  }
+  if (plan.tables.some((table) => !tableFits(table, polygon))) {
+    return 'Стол должен целиком находиться в пределах зала.';
   }
   const edges = outlineEdges(plan.outline);
   for (const [index, opening] of plan.openings.entries()) {

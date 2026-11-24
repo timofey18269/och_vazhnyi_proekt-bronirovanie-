@@ -1,14 +1,13 @@
-import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Circle, Group, Layer, Line, Path, Stage } from 'react-konva';
+import React, { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Circle, Group, Layer, Line, Path, Shape, Stage } from 'react-konva';
+import { TableGraphic, TablesPanel, tableDefaults } from './RoomTables.jsx';
 import {
   bendFromPoint, bendHandle, clampPoint, distance, edgeCommand, gridSize, minOpeningHalfWidth,
   openingCenterAfterMove, openingLimit, openingPoints, openingsOnWall, outlineEdges, outlinePolygon, planError, planHeight,
   planWidth, snapToPlan, wallOffset, wallTrack, withinPolygon,
 } from './room-geometry.js';
 
-const emptyPlan = { outline: null, walls: [], openings: [] };
-const viewportWidth = 960;
-const viewportHeight = 620;
+const emptyPlan = { outline: null, walls: [], openings: [], tables: [] };
 const zoomLevels = [0.75, 0.875, 1, 1.25, 1.5, 2];
 const tools = [
   { id: 'select', title: 'Выбор' },
@@ -26,8 +25,8 @@ const accent = '#087d70';
 const wallWidth = 3;
 const black = '#161616';
 
-function usePlan() {
-  const [history, setHistory] = useState({ plans: [emptyPlan], index: 0 });
+function usePlan(initialPlan) {
+  const [history, setHistory] = useState({ plans: [initialPlan], index: 0 });
   function commit(plan) {
     setHistory(({ plans, index }) => ({
       plans: [...plans.slice(0, index + 1), plan],
@@ -91,25 +90,53 @@ function DoorSymbol({ opening, track, points, scale }) {
   );
 }
 
-export function RoomEditor() {
-  const { plan, commit, step, canUndo, canRedo } = usePlan();
-  const [tool, setTool] = useState('polygon');
+const GridDots = memo(function GridDots({ width, height, scale, originX, originY }) {
+  const radius = 0.9 / scale;
+  const firstX = Math.floor(-originX / scale / gridSize) * gridSize;
+  const firstY = Math.floor(-originY / scale / gridSize) * gridSize;
+  const lastX = (width - originX) / scale + radius;
+  const lastY = (height - originY) / scale + radius;
+
+  return (
+    <Layer listening={false}>
+      <Shape fill="#71978f" stroke="#e9f7f3" strokeWidth={0.45 / scale} sceneFunc={(context, shape) => {
+        context.beginPath();
+        for (let y = firstY; y <= lastY; y += gridSize) {
+          for (let x = firstX; x <= lastX; x += gridSize) {
+            context.moveTo(x + radius, y);
+            context.arc(x, y, radius, 0, 2 * Math.PI);
+          }
+        }
+        context.fillStrokeShape(shape);
+      }} />
+    </Layer>
+  );
+});
+
+export function RoomEditor({ room, onSave, onCancel }) {
+  const { plan, commit, step, canUndo, canRedo } = usePlan(room?.plan ?? emptyPlan);
+  const [tool, setTool] = useState(room ? 'select' : 'polygon');
+  const [name, setName] = useState(room?.name ?? '');
+  const [saveError, setSaveError] = useState('');
   const [draft, setDraft] = useState([]);
   const [hover, setHover] = useState(null);
   const [selection, setSelection] = useState(null);
   const [draggedPlan, setDraggedPlan] = useState(null);
   const [message, setMessage] = useState('');
   const [snap, setSnap] = useState(true);
-  const [width, setWidth] = useState(viewportWidth);
+  const [{ width, height }, setViewportSize] = useState({ width: 0, height: 0 });
   const [zoomIndex, setZoomIndex] = useState(zoomLevels.indexOf(1));
+  const [tableShape, setTableShape] = useState('round');
+  const [tableSettings, setTableSettings] = useState(tableDefaults);
   const board = useRef(null);
-  const boardFrame = useRef(null);
-  const zoomCenter = useRef(null);
   const handleStart = useRef(null);
   const openingGrabOffset = useRef(0);
   const shownPlan = draggedPlan ?? plan;
-  const scale = width / viewportWidth;
+  const scale = Math.max(Math.min(0.7, width / 960),
+    width / planWidth / zoomLevels[0], height / planHeight / zoomLevels[0]);
   const viewScale = scale * zoomLevels[zoomIndex];
+  const originX = (width - planWidth * viewScale) / 2;
+  const originY = (height - planHeight * viewScale) / 2;
   const outline = shownPlan.outline;
   const edges = outlineEdges(outline);
   const border = useMemo(() => outlinePolygon(plan.outline), [plan.outline]);
@@ -117,34 +144,21 @@ export function RoomEditor() {
     ? shownPlan.walls[selection.index]
     : selection?.kind === 'edge' ? edges[selection.index] : null;
   const activeOpening = selection?.kind === 'opening' ? shownPlan.openings[selection.index] : null;
+  const activeTable = selection?.kind === 'table'
+    ? plan.tables.find((table) => table.number === selection.index) : null;
   const deleteLabel = activeOpening
     ? openingTypes[activeOpening.kind].deleteLabel
     : selection?.kind === 'wall' ? 'Удалить стену' : '';
 
   useEffect(() => {
     document.title = 'Добавление зала · Бронирование столов';
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(boardFrame.current);
+    const viewport = board.current;
+    const observer = new ResizeObserver(() => {
+      setViewportSize({ width: viewport.clientWidth, height: viewport.clientHeight });
+    });
+    observer.observe(viewport);
     return () => observer.disconnect();
   }, []);
-
-  useLayoutEffect(() => {
-    if (!zoomCenter.current) return;
-    const { x, y } = zoomCenter.current;
-    const viewport = board.current;
-    viewport.scrollLeft = x * viewScale - viewport.clientWidth / 2;
-    viewport.scrollTop = y * viewScale - viewport.clientHeight / 2;
-    zoomCenter.current = null;
-  }, [viewScale]);
-
-  function changeZoom(delta) {
-    const viewport = board.current;
-    zoomCenter.current = {
-      x: (viewport.scrollLeft + viewport.clientWidth / 2) / viewScale,
-      y: (viewport.scrollTop + viewport.clientHeight / 2) / viewScale,
-    };
-    setZoomIndex(zoomIndex + delta);
-  }
 
   function resetDraft() {
     setDraft([]);
@@ -169,6 +183,19 @@ export function RoomEditor() {
     if (error) return false;
     commit(candidate);
     return true;
+  }
+
+  function saveRoom(event) {
+    event.preventDefault();
+    if (!name.trim()) {
+      setSaveError('Введите название зала.');
+      return;
+    }
+    if (draft.length || !plan.outline) {
+      setSaveError('Завершите рисование и замкните контур зала.');
+      return;
+    }
+    onSave({ name: name.trim(), plan });
   }
 
   function finishContour() {
@@ -203,6 +230,8 @@ export function RoomEditor() {
       removeWall();
     } else if (selection?.kind === 'opening') {
       commit({ ...plan, openings: plan.openings.filter((_, index) => index !== selection.index) });
+    } else if (activeTable) {
+      commit({ ...plan, tables: plan.tables.filter((table) => table.number !== activeTable.number) });
     } else {
       return;
     }
@@ -211,12 +240,13 @@ export function RoomEditor() {
 
   function onKeyDown(event) {
     const { key, ctrlKey, metaKey, shiftKey } = event;
+    if (event.target instanceof HTMLInputElement && key !== 'Escape') return;
     if ((ctrlKey || metaKey) && (key.toLowerCase() === 'z' || event.code === 'KeyZ')) {
       event.preventDefault();
       undoOrRedo(shiftKey ? 1 : -1);
     } else if (key === 'Escape') {
       chooseTool('select');
-    } else if (key === 'Delete' && deleteLabel) {
+    } else if (key === 'Delete' && (deleteLabel || activeTable)) {
       removeSelected();
     } else if (key === 'Enter' && event.target === board.current && tool === 'polygon') {
       finishContour();
@@ -240,6 +270,19 @@ export function RoomEditor() {
     return event.target.getStage().getRelativePointerPosition();
   }
 
+  function withTable(nextTable) {
+    return { ...plan, tables: plan.tables.map((table) => table.number === nextTable.number ? nextTable : table) };
+  }
+
+  function changeTableSeats(field, value) {
+    const count = Number.isFinite(value) ? Math.min(99, Math.max(0, Math.trunc(value))) : 0;
+    if (activeTable) {
+      if (activeTable[field] !== count) commit(withTable({ ...activeTable, [field]: count }));
+    } else {
+      setTableSettings({ ...tableSettings, [field]: count });
+    }
+  }
+
   function startDrawing(event) {
     if (event.evt.button > 0 || !event.target.getStage()) return;
     if (tool === 'select') {
@@ -249,6 +292,16 @@ export function RoomEditor() {
     const point = pointer(event);
     if (!point) return;
     setMessage('');
+    if (tool === 'table') {
+      const number = Math.max(0, ...plan.tables.map((table) => table.number)) + 1;
+      const cornerRadius = tableShape === 'round' ? tableSettings.width / 2 : 0;
+      const table = { ...tableSettings, ...gridPoint(point), shape: tableShape, cornerRadius, number };
+      if (tryCommit({ ...plan, tables: [...plan.tables, table] })) {
+        chooseTool('select');
+        select({ kind: 'table', index: number });
+      }
+      return;
+    }
     if (tool === 'polygon') {
       if (draft.length >= 3 && distance(point, draft[0]) <= 13 / viewScale) {
         finishContour();
@@ -450,6 +503,7 @@ export function RoomEditor() {
     polygon: 'Нажмите на углы зала по порядку. Замкните контур кнопкой или нажатием на первую точку.',
     door: 'Нажмите на стену в месте, где нужна дверь.',
     window: 'Нажмите на стену в месте, где нужно окно.',
+    table: 'Нажмите внутри зала, чтобы поставить стол.',
     wall: draft.length
       ? 'Укажите конец стены. Чтобы изогнуть её, потяните за оранжевый маркер.'
       : 'Укажите начало стены. Концы притягиваются к контуру и существующим стенам.',
@@ -461,9 +515,21 @@ export function RoomEditor() {
     <main className="room-editor" onKeyDown={onKeyDown}>
       <header className="room-topbar"><a href="/">Бронирование столов</a></header>
       <div className="room-workspace">
-        <div className="room-heading">
-          <h1>Добавление зала</h1>
-          <p>Нарисуйте контур зала, добавьте стены, двери и окна.</p>
+        <div className="room-heading room-heading-form">
+          <div>
+            <h1>{room ? 'Редактирование зала' : 'Добавление зала'}</h1>
+            <p>Нарисуйте контур зала, добавьте стены, двери, окна и столы.</p>
+          </div>
+          <form className="room-save" onSubmit={saveRoom}>
+            <label>Название зала
+              <input value={name} required onChange={(event) => { setName(event.target.value); setSaveError(''); }} />
+            </label>
+            <div className="room-actions">
+              <button type="submit" className="room-primary">Сохранить зал</button>
+              <button type="button" onClick={onCancel}>К ресторану</button>
+            </div>
+            {saveError && <p role="alert" className="room-error">{saveError}</p>}
+          </form>
         </div>
         <div className="room-layout">
           <aside className="room-sidebar" aria-label="Управление схемой">
@@ -520,18 +586,18 @@ export function RoomEditor() {
                   onClick={() => { if (plan.outline) commit(emptyPlan); chooseTool('polygon'); }}>Очистить</button>
               </div>
             </div>
-            <div ref={boardFrame} className="room-board-frame">
+            <div className="room-board-frame">
               <div className="room-zoom" role="group" aria-label="Масштаб схемы">
                 <button type="button" aria-label="Уменьшить масштаб" disabled={zoomIndex === 0}
-                  onClick={() => changeZoom(-1)}>−</button>
+                  onClick={() => setZoomIndex(zoomIndex - 1)}>−</button>
                 <button type="button" aria-label="Увеличить масштаб" disabled={zoomIndex === zoomLevels.length - 1}
-                  onClick={() => changeZoom(1)}>+</button>
+                  onClick={() => setZoomIndex(zoomIndex + 1)}>+</button>
               </div>
               <div ref={board} tabIndex={0} role="region" aria-label="Поле рисования"
-                aria-describedby="room-hint" className={`room-board ${tool !== 'select' ? 'room-drawing' : ''}`}
-                style={{ height: viewportHeight * scale }}>
-                {width > 0 && <div className="room-grid" style={{ '--grid-step': `${gridSize * viewScale}px` }}>
-                  <Stage width={planWidth * viewScale} height={planHeight * viewScale} scaleX={viewScale} scaleY={viewScale}
+                aria-describedby="room-hint" className={`room-board ${tool !== 'select' ? 'room-drawing' : ''}`}>
+                {width > 0 && height > 0 && (
+                  <Stage width={width} height={height}
+                    x={originX} y={originY} scaleX={viewScale} scaleY={viewScale}
                     onPointerDown={startDrawing} onPointerMove={movePointer}>
                     <Layer>
                       {!!edges.length && (
@@ -541,6 +607,16 @@ export function RoomEditor() {
                       {edges.map((edge, index) => selectableEdge(edge, { kind: 'edge', index }))}
                       {shownPlan.walls.map((wall, index) => selectableEdge(wall, { kind: 'wall', index }))}
                       {shownPlan.openings.map(drawOpening)}
+                      {shownPlan.tables.map((table) => (
+                        <TableGraphic key={table.number} table={table} scale={viewScale} snapCenter={snap ? gridPoint : null}
+                          interactive={tool === 'select'} selected={activeTable?.number === table.number}
+                          onSelect={() => select({ kind: 'table', index: table.number })}
+                          onPreview={(next) => setDraggedPlan(withTable(next))}
+                          onCommit={(next) => {
+                            setDraggedPlan(null);
+                            tryCommit(withTable(next));
+                          }} />
+                      ))}
                       {draftLine && (
                         <Line points={draftLine} stroke={accent} strokeWidth={2 / scale}
                           dash={[6 / scale, 4 / scale]} listening={false} />
@@ -565,12 +641,15 @@ export function RoomEditor() {
                         </Fragment>
                       )}
                     </Layer>
+                    <GridDots width={width} height={height} scale={viewScale} originX={originX} originY={originY} />
                   </Stage>
-                </div>}
+                )}
               </div>
             </div>
             <div className="room-feedback">
-              <p id="room-hint">{activeOpening
+              <p id="room-hint">{activeTable
+                ? 'Тяните за стол для перемещения. Круглый маркер поворачивает, квадратный меняет размер, стрелки растягивают по одной оси.'
+                : activeOpening
                 ? 'Перетащите проём вдоль стены. Белые маркеры меняют ширину.'
                 : activeEdge
                 ? 'Белые маркеры перемещают концы стены. Оранжевый меняет изгиб.'
@@ -589,8 +668,20 @@ export function RoomEditor() {
               </div>
             </div>
           </section>
+          <TablesPanel tables={plan.tables} outline={plan.outline} shape={tool === 'table' ? tableShape : null}
+            settings={tableSettings} activeTable={activeTable}
+            onShape={(shape) => {
+              setTableShape(shape);
+              chooseTool('table');
+            }}
+            onSettings={changeTableSeats}
+            onSelect={(number) => {
+              chooseTool('select');
+              select({ kind: 'table', index: number });
+            }}
+            onDelete={removeSelected} />
         </div>
-        <p className="room-note">Схема сбрасывается при обновлении страницы.</p>
+        <p className="room-note">Сохранённая схема попадёт в черновик ресторана.</p>
       </div>
     </main>
   );
