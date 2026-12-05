@@ -199,5 +199,5 @@ internal static class AccountEndpoints
         Path = "/",
     };
 
-    private sealed record LoginRequest(string? Login, string? Password);
+    internal sealed record LoginRequest(string? Login, string? Password);
 }

@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Booking.Api (HTTP 5080)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Build Booking.Api",
+      "program": "${workspaceFolder}/server/Booking.Api/bin/Debug/net11.0/Booking.Api.dll",
+      "cwd": "${workspaceFolder}/server/Booking.Api",
+      "launchSettingsProfile": "http",
+      "launchSettingsFilePath": "${workspaceFolder}/server/Booking.Api/Properties/launchSettings.json",
+      "console": "integratedTerminal"
+    }
+  ]
+}

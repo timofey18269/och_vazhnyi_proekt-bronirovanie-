@@ -42,8 +42,7 @@ app.Use(async (context, next) =>
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
-
-app.MapGet("/api/health", () => new { status = "ok" });
+app.MapGet("/api/health", () => new HealthResponse("ok"));
 app.MapAccountEndpoints();
 app.MapRestaurantEndpoints();
 app.MapRestaurantVisitEndpoints();
@@ -55,3 +54,5 @@ app.MapFallbackToFile("/hostess", "index.html");
 app.MapFallbackToFile("/restaurants/{restaurantId:int}", "index.html");
 
 app.Run();
+
+internal sealed record HealthResponse(string Status);
