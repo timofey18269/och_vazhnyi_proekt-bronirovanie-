@@ -1,0 +1,169 @@
+.home-page.restaurant-visit-page {
+  background: #f1f6f5;
+}
+
+.visit-main {
+  width: min(100%, 1500px);
+  margin-inline: auto;
+  padding: clamp(20px, 4vw, 48px) clamp(12px, 3vw, 32px) 40px;
+}
+
+.visit-main h1 {
+  margin: 0;
+  font-size: clamp(1.7rem, 4vw, 2.35rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.visit-main h2 {
+  margin: 0 0 10px;
+  font-size: 1.18rem;
+}
+
+.visit-main > h2 {
+  margin-top: 22px;
+}
+
+.visit-description {
+  margin: 8px 0 0;
+  color: var(--room-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.visit-rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.visit-rooms .home-button[aria-pressed="true"] {
+  background: #dff3ef;
+  border-color: var(--room-accent);
+}
+
+.visit-layout {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 820px) {
+  .visit-with-booking {
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 350px);
+  }
+}
+
+.visit-room {
+  min-width: 0;
+  padding: 12px;
+}
+
+.visit-plan {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.visit-table {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #24534e;
+  background: #fff;
+  color: var(--room-ink);
+  font: 600 0.8rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.visit-table:hover,
+.visit-table[aria-pressed="true"] {
+  background: var(--room-accent);
+  border-color: var(--room-accent);
+  color: #fff;
+}
+
+.visit-table:disabled {
+  cursor: wait;
+}
+
+.visit-booking-fields,
+.visit-times {
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.visit-booking-fields {
+  display: grid;
+  gap: 8px;
+}
+
+.visit-booking label,
+.visit-times legend {
+  font-weight: 600;
+}
+
+.visit-times {
+  margin: 4px 0 8px;
+}
+
+.visit-times p {
+  margin: 4px 0 8px;
+}
+
+.visit-time-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.visit-time-option {
+  position: relative;
+}
+
+.home-page .visit-time-option input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.visit-time-option span {
+  display: block;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+.visit-time-option input:checked + span {
+  border-color: var(--room-accent);
+  background: #dff3ef;
+}
+
+.visit-time-option input:focus-visible + span {
+  outline: 2px solid var(--room-accent);
+  outline-offset: 1px;
+}
+
+.visit-booking textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
+  color: var(--room-ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.visit-booking-number {
+  overflow-wrap: anywhere;
+}

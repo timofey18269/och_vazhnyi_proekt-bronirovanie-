@@ -1,0 +1,160 @@
+.home-page.hostess-page {
+  background: #f1f6f5;
+}
+
+.hostess-main {
+  width: min(100%, 1800px);
+  margin-inline: auto;
+  padding: clamp(16px, 3vw, 36px) clamp(12px, 2vw, 28px) 32px;
+}
+
+.hostess-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 10px 20px;
+  margin-bottom: 16px;
+}
+
+.hostess-heading h1 {
+  margin: 0;
+  font-size: clamp(1.55rem, 3vw, 2.1rem);
+  line-height: 1.2;
+}
+
+.hostess-heading p {
+  margin: 4px 0 0;
+  color: var(--room-muted);
+}
+
+.hostess-heading label,
+.hostess-edit label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.hostess-layout,
+.hostess-side {
+  display: grid;
+  align-items: start;
+  gap: 14px;
+}
+
+@media (min-width: 900px) {
+  .hostess-layout {
+    grid-template-columns: minmax(175px, 0.75fr) minmax(0, 2fr) minmax(250px, 0.95fr);
+  }
+}
+
+.hostess-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hostess-panel h2 {
+  margin: 0 0 10px;
+  font-size: 1.12rem;
+}
+
+.hostess-panel > p {
+  margin: 0 0 8px;
+}
+
+.hostess-booking-list {
+  display: grid;
+  gap: 8px;
+  max-height: min(60vh, 580px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+
+.hostess-side .hostess-booking-list {
+  max-height: 280px;
+}
+
+.hostess-booking-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px 10px;
+  color: var(--room-ink);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hostess-booking-row:hover,
+.hostess-booking-row[aria-pressed="true"] {
+  border-color: var(--room-accent);
+  background: #e5f5ef;
+}
+
+.hostess-booking-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 10px 0 14px;
+  font-size: 0.9rem;
+}
+
+.hostess-booking-facts dt,
+.hostess-booking-number {
+  color: var(--room-muted);
+}
+
+.hostess-booking-facts dd {
+  margin: 0;
+}
+
+.hostess-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hostess-actions .home-button {
+  padding-inline: 10px;
+  font-size: 0.9rem;
+}
+
+.hostess-actions .hostess-danger {
+  color: #8e292f;
+  border-color: #e4b5b8;
+  background: #fff2f2;
+}
+
+.hostess-actions .hostess-danger:hover {
+  background: #ffe6e7;
+}
+
+.hostess-edit fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.hostess-edit textarea {
+  width: 100%;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
+  color: var(--room-ink);
+  padding: 8px 10px;
+  font: inherit;
+  resize: vertical;
+}
+
+.hostess-notice {
+  color: var(--room-accent);
+  margin: 0 0 14px;
+}

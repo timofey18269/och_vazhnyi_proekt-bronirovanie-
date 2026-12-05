@@ -1,5 +1,6 @@
 import React, { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, Group, Layer, Line, Path, Shape, Stage } from 'react-konva';
+import { SiteHeader } from './HomePage.jsx';
 import { TableGraphic, TablesPanel, tableDefaults } from './RoomTables.jsx';
 import {
   bendFromPoint, bendHandle, clampPoint, distance, edgeCommand, gridSize, minOpeningHalfWidth,
@@ -56,7 +57,7 @@ function sameSelection(first, second) {
   return Boolean(first && second && first.kind === second.kind && first.index === second.index);
 }
 
-function DoorSymbol({ opening, track, points, scale }) {
+export function DoorSymbol({ opening, track, points, scale }) {
   const start = points[0];
   const end = points.at(-1);
   const dx = end.x - start.x;
@@ -239,6 +240,7 @@ export function RoomEditor({ room, onSave, onCancel }) {
   }
 
   function onKeyDown(event) {
+    if (event.target.closest('.home-topbar')) return;
     const { key, ctrlKey, metaKey, shiftKey } = event;
     if (event.target instanceof HTMLInputElement && key !== 'Escape') return;
     if ((ctrlKey || metaKey) && (key.toLowerCase() === 'z' || event.code === 'KeyZ')) {
@@ -295,7 +297,7 @@ export function RoomEditor({ room, onSave, onCancel }) {
     if (tool === 'table') {
       const number = Math.max(0, ...plan.tables.map((table) => table.number)) + 1;
       const cornerRadius = tableShape === 'round' ? tableSettings.width / 2 : 0;
-      const table = { ...tableSettings, ...gridPoint(point), shape: tableShape, cornerRadius, number };
+      const table = { number, table_id: null, ...tableSettings, ...gridPoint(point), shape: tableShape, cornerRadius };
       if (tryCommit({ ...plan, tables: [...plan.tables, table] })) {
         chooseTool('select');
         select({ kind: 'table', index: number });
@@ -513,7 +515,7 @@ export function RoomEditor({ room, onSave, onCancel }) {
 
   return (
     <main className="room-editor" onKeyDown={onKeyDown}>
-      <header className="room-topbar"><a href="/">Бронирование столов</a></header>
+      <SiteHeader />
       <div className="room-workspace">
         <div className="room-heading room-heading-form">
           <div>

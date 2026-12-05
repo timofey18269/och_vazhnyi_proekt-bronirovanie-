@@ -20,9 +20,12 @@ CREATE TYPE notification_channel AS ENUM ('sms', 'email');
 CREATE TABLE restaurants (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name varchar(100) NOT NULL CHECK (btrim(name) <> ''),
+    description text,
     address text NOT NULL CHECK (btrim(address) <> ''),
     phone text NOT NULL CHECK (btrim(phone) <> ''),
-    time_zone text NOT NULL CHECK (btrim(time_zone) <> '')
+    time_zone text NOT NULL CHECK (btrim(time_zone) <> ''),
+    creation_request_id uuid UNIQUE,
+    creation_payload_hash text
 );
 
 CREATE TABLE restaurant_weekly_hours (
@@ -55,18 +58,20 @@ COMMENT ON TABLE restaurant_schedule_exceptions IS 'Запись на дату �
 CREATE TABLE booking_rules (
     restaurant_id integer PRIMARY KEY REFERENCES restaurants (id) ON DELETE CASCADE,
     slot_minutes integer NOT NULL DEFAULT 30 CHECK (slot_minutes > 0),
-    duration_minutes integer NOT NULL DEFAULT 120 CHECK (duration_minutes > 0),
+    min_duration_minutes integer NOT NULL CHECK (min_duration_minutes > 0),
+    max_duration_minutes integer NOT NULL,
     buffer_minutes integer NOT NULL DEFAULT 15 CHECK (buffer_minutes >= 0),
     horizon_days integer NOT NULL DEFAULT 30 CHECK (horizon_days > 0),
     lead_time_minutes integer NOT NULL DEFAULT 60 CHECK (lead_time_minutes >= 0),
     late_wait_minutes integer NOT NULL DEFAULT 20 CHECK (late_wait_minutes >= 0),
     auto_confirm boolean NOT NULL DEFAULT false,
-    reminder_hours integer NOT NULL DEFAULT 3 CHECK (reminder_hours >= 0)
+    reminder_hours integer NOT NULL DEFAULT 3 CHECK (reminder_hours >= 0),
+    CONSTRAINT booking_rules_duration_range_check CHECK (max_duration_minutes >= min_duration_minutes)
 );
 
 CREATE TABLE rooms (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    restaurant_id integer NOT NULL REFERENCES restaurants (id),
+    restaurant_id integer NOT NULL REFERENCES restaurants (id) ON DELETE CASCADE,
     name varchar(50) NOT NULL CHECK (btrim(name) <> ''),
     is_closed boolean NOT NULL DEFAULT false,
     floor_plan json NOT NULL CHECK (json_typeof(floor_plan) = 'object')
@@ -77,7 +82,7 @@ COMMENT ON COLUMN rooms.floor_plan IS
 
 CREATE TABLE tables (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    room_id integer NOT NULL REFERENCES rooms (id),
+    room_id integer NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
     table_number varchar(10) NOT NULL CHECK (btrim(table_number) <> ''),
     max_guests smallint NOT NULL CHECK (max_guests BETWEEN 1 AND 20),
     features table_feature[] NOT NULL DEFAULT '{}',
@@ -105,6 +110,24 @@ CREATE TABLE staff_users (
 );
 
 CREATE UNIQUE INDEX staff_users_email_unique_idx ON staff_users (lower(email));
+
+CREATE TABLE auth_sessions (
+    id uuid PRIMARY KEY,
+    guest_id integer REFERENCES guests (id) ON DELETE CASCADE,
+    staff_user_id integer REFERENCES staff_users (id) ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL,
+    CHECK (num_nonnulls(guest_id, staff_user_id) = 1)
+);
+
+CREATE INDEX auth_sessions_guest_idx ON auth_sessions (guest_id) WHERE guest_id IS NOT NULL;
+CREATE INDEX auth_sessions_staff_idx ON auth_sessions (staff_user_id) WHERE staff_user_id IS NOT NULL;
+
+CREATE TABLE login_attempts (
+    login_key bytea PRIMARY KEY,
+    failed_count integer NOT NULL CHECK (failed_count > 0),
+    last_failed_at timestamptz NOT NULL,
+    locked_until timestamptz
+);
 
 CREATE TABLE bookings (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

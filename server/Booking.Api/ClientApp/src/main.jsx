@@ -1,46 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AccountPage } from './AccountPage.jsx';
+import { HomePage } from './HomePage.jsx';
+import { HostessPage } from './HostessPage.jsx';
 import { RestaurantEditor, createRestaurantDraft } from './RestaurantEditor.jsx';
+import { RestaurantPage } from './RestaurantPage.jsx';
 import { RoomEditor } from './RoomEditor.jsx';
 import './room-editor.css';
-
-function App() {
-  const [status, setStatus] = useState('');
-  const [checking, setChecking] = useState(false);
-
-  async function checkApi() {
-    setChecking(true);
-    setStatus('Проверяем API…');
-
-    try {
-      const response = await fetch('/api/health', { cache: 'no-store' });
-      if (!response.ok) {
-        setStatus(`Ошибка API (HTTP ${response.status}).`);
-        return;
-      }
-
-      const result = await response.json();
-      setStatus(result.status === 'ok' ? 'API работает' : 'API вернул неожиданный ответ.');
-    } catch {
-      setStatus('Не удалось проверить API.');
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  return (
-    <main>
-      <h1>Сервис бронирования столов</h1>
-      <p>React работает</p>
-      <button type="button" onClick={checkApi} disabled={checking}>
-        Проверить API
-      </button>
-      <p role="status">{status}</p>
-      <p><a href="/add_room">Открыть редактор зала</a></p>
-      <p><a href="/add_restaurant">Добавить ресторан</a></p>
-    </main>
-  );
-}
 
 const draftKey = 'booking.restaurant-draft.v1';
 
@@ -55,6 +21,7 @@ function readDraft() {
 function BookingApp() {
   const [route, setRoute] = useState(() => new URL(window.location.href));
   const [draft, setDraft] = useState(readDraft);
+  const [hostesses, setHostesses] = useState([]);
 
   useEffect(() => {
     const updateRoute = () => setRoute(new URL(window.location.href));
@@ -85,8 +52,18 @@ function BookingApp() {
   }
 
   const pathname = route.pathname.replace(/\/$/, '');
+  if (pathname === '/hostess') {
+    return <HostessPage />;
+  }
+  if (pathname === '/account') {
+    return <AccountPage />;
+  }
+  const restaurant = pathname.match(/^\/restaurants\/(\d+)$/);
+  if (restaurant) {
+    return <RestaurantPage key={restaurant[1]} restaurantId={restaurant[1]} />;
+  }
   if (pathname === '/add_restaurant') {
-    return <RestaurantEditor draft={draft} setDraft={setDraft}
+    return <RestaurantEditor draft={draft} setDraft={setDraft} hostesses={hostesses} setHostesses={setHostesses}
       onAddRoom={() => openRoom('/add_room')}
       onEditRoom={(id) => openRoom(`/add_room?id=${encodeURIComponent(id)}`)} />;
   }
@@ -106,7 +83,7 @@ function BookingApp() {
       }} />;
   }
 
-  return <App />;
+  return <HomePage />;
 }
 
 createRoot(document.getElementById('root')).render(<BookingApp />);

@@ -104,8 +104,10 @@ body:has(.room-editor) {
 
 .restaurant-workspace {
   width: min(860px, 100%);
+  min-width: 0;
   margin: 0 auto;
   padding: 24px 16px;
+  border: 0;
 }
 
 .restaurant-card {
@@ -313,7 +315,7 @@ body:has(.room-editor) {
   width: 100%;
 }
 
-.room-editor button {
+.room-editor button:not(.home-topbar *) {
   font: inherit;
   font-size: 0.875rem;
   min-height: 42px;
@@ -325,19 +327,19 @@ body:has(.room-editor) {
   cursor: pointer;
 }
 
-.room-editor button:hover:not(:disabled) {
+.room-editor button:hover:not(:disabled, .home-topbar *) {
   border-color: var(--room-accent);
   background: #f1f8f6;
 }
 
-.room-editor button[aria-pressed="true"] {
+.room-editor button[aria-pressed="true"]:not(.home-topbar *) {
   border-color: var(--room-accent);
   background: #dff3ee;
   color: #095d53;
   font-weight: 650;
 }
 
-.room-editor button:disabled {
+.room-editor button:disabled:not(.home-topbar *) {
   color: #61736f;
   background: #f4f6f5;
   cursor: default;
