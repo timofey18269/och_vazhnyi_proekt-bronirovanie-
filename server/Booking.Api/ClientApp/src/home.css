@@ -65,6 +65,19 @@ body:has(.home-page) {
   font-weight: 600;
 }
 
+.home-account-actions .home-account-consent {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.home-account-consent input[type="checkbox"] {
+  width: auto;
+  margin: 0.25em 0 0;
+  accent-color: var(--room-accent);
+}
+
 .home-search-row {
   display: flex;
   gap: 8px;
@@ -212,6 +225,8 @@ body:has(.home-page) {
   right: 0;
   z-index: 2;
   width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 88px);
+  overflow-y: auto;
   box-shadow: 0 10px 24px #183b3922;
 }
 

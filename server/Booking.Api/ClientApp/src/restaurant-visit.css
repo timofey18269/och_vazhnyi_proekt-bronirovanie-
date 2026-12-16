@@ -38,6 +38,48 @@
   margin-bottom: 16px;
 }
 
+.visit-search {
+  margin-top: 20px;
+}
+
+.visit-search-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.visit-search-fields label {
+  display: grid;
+  flex: 1 1 145px;
+  max-width: 220px;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.visit-search-results {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 12px 0 0;
+  list-style: none;
+}
+
+.visit-search-results > li {
+  min-width: 0;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.visit-search-results .visit-time-options {
+  margin-top: 4px;
+}
+
 .visit-rooms .home-button[aria-pressed="true"] {
   background: #dff3ef;
   border-color: var(--room-accent);

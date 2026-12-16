@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
 
@@ -18,7 +19,8 @@
     <Content Include="wwwroot/assets/app.js;wwwroot/assets/app.css" />
   </ItemGroup>
 
-  <Target Name="BuildReact" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="BuildReact" BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipReactBuild)' != 'true'">
     <Error Condition="!Exists('ClientApp/node_modules/esbuild/package.json')"
            Text="Install React dependencies first: $(NpmCommand) --prefix ClientApp ci (from the Booking.Api directory)." />
     <Exec WorkingDirectory="$(MSBuildProjectDirectory)/ClientApp" Command="$(NpmCommand) run build" />

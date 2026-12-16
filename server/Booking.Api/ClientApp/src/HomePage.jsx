@@ -5,11 +5,12 @@ export const roleNames = {
   guest: 'Гость',
   hostess: 'Хостес',
   administrator: 'Администратор',
-  manager: 'Руководитель',
+  manager: 'Менеджер',
 };
 
 function AccountMenu({ loginRequest, onSignedIn, onSignedOut }) {
   const [open, setOpen] = useState(false);
+  const [registering, setRegistering] = useState(false);
   const [account, setAccount] = useState(null);
   const role = account?.role;
   const [pending, setPending] = useState(false);
@@ -37,6 +38,7 @@ function AccountMenu({ loginRequest, onSignedIn, onSignedOut }) {
     if (!loginRequest) return;
     sessionRequest.current?.abort();
     setAccount(null);
+    setRegistering(false);
     setError('');
     setOpen(true);
   }, [loginRequest]);
@@ -62,20 +64,35 @@ function AccountMenu({ loginRequest, onSignedIn, onSignedOut }) {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open, role]);
+  }, [open, role, registering]);
 
-  async function signIn(event) {
+  function showRegistration(value) {
+    setRegistering(value);
+    setError('');
+  }
+
+  async function authenticate(event) {
     event.preventDefault();
+    if (pending) return;
     const form = new FormData(event.currentTarget);
+    const data = registering
+      ? { name: form.get('name'), phone: form.get('phone'), email: form.get('email'),
+        password: form.get('password'), consent: form.has('consent') }
+      : { login: form.get('login'), password: form.get('password') };
     sessionRequest.current?.abort();
     setPending(true);
     setError('');
     try {
-      const response = await fetch('/api/auth/login', {
+      const response = await fetch(registering ? '/api/auth/register' : '/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ login: form.get('login'), password: form.get('password') }),
+        body: JSON.stringify(data),
       });
+      if (registering && (response.status === 400 || response.status === 409)) {
+        const problem = await response.json().catch(() => null);
+        setError(problem?.detail ?? 'Проверьте данные для регистрации.');
+        return;
+      }
       if (response.status === 400 || response.status === 401) {
         setError('Проверьте логин и пароль.');
         return;
@@ -93,10 +110,11 @@ function AccountMenu({ loginRequest, onSignedIn, onSignedOut }) {
       }
       setAccount(profile);
       setOpen(false);
+      setRegistering(false);
       onSignedIn?.();
       trigger.current?.focus();
     } catch {
-      setError('Не удалось войти. Попробуйте позже.');
+      setError(registering ? 'Не удалось зарегистрироваться. Попробуйте позже.' : 'Не удалось войти. Попробуйте позже.');
     } finally {
       setPending(false);
     }
@@ -142,17 +160,43 @@ function AccountMenu({ loginRequest, onSignedIn, onSignedOut }) {
       </div>
       <section className="home-panel home-account-panel" id="home-account-panel"
         aria-labelledby="home-account-title" hidden={!open} ref={panel}>
-        <h2 id="home-account-title">{role ? 'Личный кабинет' : 'Вход в личный кабинет'}</h2>
+        <h2 id="home-account-title">{role ? 'Личный кабинет' : registering ? 'Регистрация гостя' : 'Вход в личный кабинет'}</h2>
         {role ? (
           <div className="home-account-actions">
-            <a className="home-button" href="/account">Открыть личный кабинет</a>
-            {(role === 'administrator' || role === 'manager') &&
+            {role !== 'hostess' && <a className="home-button" href="/account">Открыть личный кабинет</a>}
+            {role === 'administrator' &&
               <a className="home-button" href="/add_restaurant">Добавить ресторан</a>}
             <button type="button" className="home-button home-button-secondary" onClick={signOut}
               disabled={pending}>Выйти</button>
           </div>
+        ) : registering ? (
+          <form key="register" className="home-account-actions" onSubmit={authenticate}>
+            <label>Имя
+              <input name="name" autoComplete="name" maxLength={50} required />
+            </label>
+            <label>Телефон
+              <input name="phone" type="tel" autoComplete="tel" placeholder="+7XXXXXXXXXX"
+                pattern={'\\+7[0-9]{10}'} maxLength={12} required />
+            </label>
+            <label>Почта (необязательно)
+              <input name="email" type="email" autoComplete="email" maxLength={254} />
+            </label>
+            <label>Пароль
+              <input name="password" type="password" autoComplete="new-password" placeholder="От 8 символов"
+                minLength={8} maxLength={1024} required />
+            </label>
+            <label className="home-account-consent">
+              <input name="consent" type="checkbox" required />
+              Согласен на обработку персональных данных для бронирования.
+            </label>
+            <button type="submit" className="home-button" disabled={pending}>
+              {pending ? 'Регистрируем…' : 'Зарегистрироваться'}
+            </button>
+            <button type="button" className="home-button home-button-secondary" disabled={pending}
+              onClick={() => showRegistration(false)}>Назад ко входу</button>
+          </form>
         ) : (
-          <form className="home-account-actions" onSubmit={signIn}>
+          <form key="login" className="home-account-actions" onSubmit={authenticate}>
             <label>Логин
               <input name="login" placeholder="Телефон +7 или e-mail" autoComplete="username"
                 maxLength={254} required />
@@ -164,6 +208,8 @@ function AccountMenu({ loginRequest, onSignedIn, onSignedOut }) {
             <button type="submit" className="home-button" disabled={pending}>
               {pending ? 'Входим…' : 'Войти'}
             </button>
+            <button type="button" className="home-button home-button-secondary" disabled={pending}
+              onClick={() => showRegistration(true)}>Зарегистрироваться</button>
           </form>
         )}
         {error && <p className="home-error" role="alert">{error}</p>}

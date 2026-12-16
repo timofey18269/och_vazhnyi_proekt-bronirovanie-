@@ -12,6 +12,70 @@ internal sealed class GuestBookingStore(NpgsqlDataSource database)
         return await FindFreeSlotsAsync(connection, null, rules, tableId, date, token);
     }
 
+    public async Task<IReadOnlyList<AvailableTable>> SearchTablesAsync(int restaurantId, DateOnly date,
+        TimeOnly from, TimeOnly to, int guestCount, CancellationToken token)
+    {
+        if (guestCount is < 1 or > 20)
+            throw new BookingRequestException(400, "Укажите от 1 до 20 гостей.");
+        if (from >= to)
+            throw new BookingRequestException(400, "Конец интервала должен быть позже начала.");
+
+        await using var connection = await database.OpenConnectionAsync(token);
+        TableRules rules;
+        await using (var command = new NpgsqlCommand("""
+            SELECT r.time_zone, 0::smallint, rules.slot_minutes, rules.min_duration_minutes, rules.max_duration_minutes,
+                rules.buffer_minutes, rules.lead_time_minutes, rules.horizon_days, rules.auto_confirm, r.id
+            FROM restaurants r JOIN booking_rules rules ON rules.restaurant_id = r.id WHERE r.id = @restaurant
+            """, connection))
+        {
+            command.Parameters.AddWithValue("restaurant", restaurantId);
+            await using var reader = await command.ExecuteReaderAsync(token);
+            if (!await reader.ReadAsync(token))
+                throw new BookingRequestException(404, "Бронирование в этом ресторане недоступно.");
+            rules = ReadTableRules(reader);
+        }
+
+        var slots = await ReadScheduledSlotsAsync(connection, null, rules, date, token);
+        var start = BoundaryUtc(date.ToDateTime(from), rules.TimeZone);
+        var end = BoundaryUtc(date.ToDateTime(to), rules.TimeZone);
+        var lastStart = end.AddMinutes(-rules.MinDurationMinutes);
+        var candidates = slots.Where(slot => slot.StartsAt >= start && slot.StartsAt <= lastStart)
+            .ToDictionary(slot => slot.StartsAt, slot => slot.Label);
+        if (candidates.Count == 0)
+            return [];
+
+        await using var available = new NpgsqlCommand("""
+            SELECT t.id, t.table_number, t.max_guests, room.id, room.name,
+                array_agg(candidate.starts_at ORDER BY candidate.starts_at)
+            FROM rooms room JOIN tables t ON t.room_id = room.id
+            CROSS JOIN unnest(@starts) AS candidate(starts_at)
+            WHERE room.restaurant_id = @restaurant AND NOT room.is_closed
+                AND t.is_active AND t.max_guests >= @guests
+                AND NOT EXISTS (
+                    SELECT 1 FROM bookings b
+                    WHERE b.table_id = t.id AND b.status IN ('pending', 'confirmed', 'arrived')
+                        AND b.starts_at < candidate.starts_at + make_interval(mins => @duration) + make_interval(mins => @buffer)
+                        AND b.ends_at + make_interval(mins => b.buffer_minutes) > candidate.starts_at
+                )
+            GROUP BY room.id, t.id
+            ORDER BY room.id, t.max_guests, t.id
+            """, connection);
+        available.Parameters.AddWithValue("restaurant", restaurantId);
+        available.Parameters.AddWithValue("guests", guestCount);
+        available.Parameters.AddWithValue("starts", candidates.Keys.ToArray());
+        available.Parameters.AddWithValue("duration", rules.MinDurationMinutes);
+        available.Parameters.AddWithValue("buffer", rules.BufferMinutes);
+        await using var results = await available.ExecuteReaderAsync(token);
+        var tables = new List<AvailableTable>();
+        while (await results.ReadAsync(token))
+        {
+            var times = results.GetFieldValue<DateTime[]>(5);
+            tables.Add(new(results.GetInt32(0), results.GetString(1), results.GetInt16(2),
+                results.GetInt32(3), results.GetString(4), times.Select(time => new AvailableStart(time, candidates[time])).ToArray()));
+        }
+        return tables;
+    }
+
     public async Task<GuestBookingReceipt> BookAsync(int restaurantId, int guestId, GuestBookingRequest request, CancellationToken token)
     {
         if (request.RequestId == Guid.Empty || request.GuestCount is < 1 or > 20
@@ -156,13 +220,15 @@ internal sealed class GuestBookingStore(NpgsqlDataSource database)
         await using var reader = await command.ExecuteReaderAsync(token);
         if (!await reader.ReadAsync(token))
             throw new BookingRequestException(404, "Этот стол недоступен для бронирования.");
-        return new(reader.GetInt32(9), ResolveTimeZone(reader.GetString(0)), reader.GetInt16(1), reader.GetInt32(2),
-            reader.GetInt32(3), reader.GetInt32(4), reader.GetInt32(5), reader.GetInt32(6), reader.GetInt32(7), reader.GetBoolean(8));
+        return ReadTableRules(reader);
     }
 
-    private static async Task<IReadOnlyList<VisitSlot>> FindFreeSlotsAsync(NpgsqlConnection connection,
-        NpgsqlTransaction? transaction, TableRules rules, int tableId, DateOnly date, CancellationToken token,
-        int? bookingId = null, bool enforceLeadTime = true)
+    private static TableRules ReadTableRules(NpgsqlDataReader reader) =>
+        new(reader.GetInt32(9), ResolveTimeZone(reader.GetString(0)), reader.GetInt16(1), reader.GetInt32(2),
+            reader.GetInt32(3), reader.GetInt32(4), reader.GetInt32(5), reader.GetInt32(6), reader.GetInt32(7), reader.GetBoolean(8));
+
+    private static async Task<VisitSlot[]> ReadScheduledSlotsAsync(NpgsqlConnection connection,
+        NpgsqlTransaction? transaction, TableRules rules, DateOnly date, CancellationToken token, bool enforceLeadTime = true)
     {
         var now = DateTime.UtcNow;
         var (today, lastDate) = DateRange(rules.TimeZone, rules.HorizonDays, now);
@@ -213,11 +279,17 @@ internal sealed class GuestBookingStore(NpgsqlDataSource database)
             }
         }
 
-        if (slots.Count == 0)
-            return [];
-
-        var ordered = slots.OrderBy(slot => slot.StartsAt).ThenByDescending(slot => slot.MaxDurationMinutes)
+        return slots.OrderBy(slot => slot.StartsAt).ThenByDescending(slot => slot.MaxDurationMinutes)
             .DistinctBy(slot => slot.StartsAt).ToArray();
+    }
+
+    private static async Task<IReadOnlyList<VisitSlot>> FindFreeSlotsAsync(NpgsqlConnection connection,
+        NpgsqlTransaction? transaction, TableRules rules, int tableId, DateOnly date, CancellationToken token,
+        int? bookingId = null, bool enforceLeadTime = true)
+    {
+        var ordered = await ReadScheduledSlotsAsync(connection, transaction, rules, date, token, enforceLeadTime);
+        if (ordered.Length == 0)
+            return [];
         await using var busy = new NpgsqlCommand("""
             SELECT starts_at, ends_at + make_interval(mins => buffer_minutes) FROM bookings
             WHERE table_id = @table AND status IN ('pending', 'confirmed', 'arrived')
@@ -269,7 +341,7 @@ internal sealed class GuestBookingStore(NpgsqlDataSource database)
     internal static DateTime BoundaryUtc(DateOnly date, TimeZoneInfo zone) =>
         BoundaryUtc(date.ToDateTime(TimeOnly.MinValue), zone);
 
-    private static DateTime BoundaryUtc(DateTime time, TimeZoneInfo zone)
+    internal static DateTime BoundaryUtc(DateTime time, TimeZoneInfo zone)
     {
         while (zone.IsInvalidTime(time))
             time = time.AddMinutes(1);
@@ -285,6 +357,9 @@ internal sealed record GuestBookingRequest(Guid RequestId, int TableId, DateOnly
     int DurationMinutes, int GuestCount, string? Comment);
 internal sealed record GuestBookingReceipt(string Number, string Status);
 internal sealed record VisitSlot(DateTime StartsAt, int MinDurationMinutes, int MaxDurationMinutes, string Label);
+internal sealed record AvailableTable(int Id, string Number, int MaxGuests, int RoomId, string RoomName,
+    IReadOnlyList<AvailableStart> Starts);
+internal sealed record AvailableStart(DateTime StartsAt, string Label);
 internal sealed class BookingRequestException(int statusCode, string message) : Exception(message)
 {
     public int StatusCode { get; } = statusCode;

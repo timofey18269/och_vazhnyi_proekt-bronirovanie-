@@ -19,6 +19,8 @@ CREATE TYPE notification_channel AS ENUM ('sms', 'email');
 
 CREATE TABLE restaurants (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    owner_admin_id integer NOT NULL,
+    owner_role staff_role GENERATED ALWAYS AS ('administrator'::staff_role) STORED,
     name varchar(100) NOT NULL CHECK (btrim(name) <> ''),
     description text,
     address text NOT NULL CHECK (btrim(address) <> ''),
@@ -101,15 +103,20 @@ CREATE TABLE guests (
 
 CREATE TABLE staff_users (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    restaurant_id integer NOT NULL REFERENCES restaurants (id),
+    restaurant_id integer REFERENCES restaurants (id),
     full_name text NOT NULL CHECK (btrim(full_name) <> ''),
     email text NOT NULL CHECK (btrim(email) <> ''),
     password_hash text NOT NULL CHECK (btrim(password_hash) <> ''),
     role staff_role NOT NULL,
-    is_blocked boolean NOT NULL DEFAULT false
+    is_blocked boolean NOT NULL DEFAULT false,
+    CONSTRAINT staff_users_restaurant_by_role CHECK ((role = 'administrator') = (restaurant_id IS NULL)),
+    CONSTRAINT staff_users_id_role_key UNIQUE (id, role)
 );
 
 CREATE UNIQUE INDEX staff_users_email_unique_idx ON staff_users (lower(email));
+ALTER TABLE restaurants ADD CONSTRAINT restaurants_owner_admin_fkey
+    FOREIGN KEY (owner_admin_id, owner_role) REFERENCES staff_users (id, role);
+CREATE INDEX restaurants_owner_admin_idx ON restaurants (owner_admin_id);
 
 CREATE TABLE auth_sessions (
     id uuid PRIMARY KEY,

@@ -31,7 +31,8 @@ export function createRestaurantDraft(saved = {}) {
     weekly: weekdays.map(() => ({ ...defaultHours })), exceptions: [],
     ...saved,
     rooms: (saved.rooms ?? []).map((room) => ({
-      ...room, plan: { ...room.plan, tables: room.plan.tables.map(({ number, table_id, ...table }) => ({
+      ...room, plan: { outline: null, walls: [], openings: [], ...room.plan,
+        tables: (room.plan?.tables ?? []).map(({ number, table_id, ...table }) => ({
         number, table_id: table_id ?? null, ...table,
       })) },
     })),
@@ -71,21 +72,25 @@ function displayDate(date) {
   return date.split('-').reverse().join('.');
 }
 
-export function RestaurantEditor({ draft, setDraft, hostesses, setHostesses, onAddRoom, onEditRoom }) {
+export function RestaurantEditor({
+  draft, setDraft, hostesses, setHostesses, onAddRoom, onEditRoom, editing, onEditSaved, onSignedOut,
+}) {
   const [date, setDate] = useState('');
   const [dateError, setDateError] = useState('');
   const [hostessEmail, setHostessEmail] = useState('');
   const [hostessPassword, setHostessPassword] = useState('');
   const [hostessName, setHostessName] = useState('');
   const [hostessError, setHostessError] = useState('');
+  const [hostessIndex, setHostessIndex] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saved, setSaved] = useState(null);
   const savingRequest = useRef(false);
 
+  const title = editing ? 'Редактирование ресторана' : 'Добавление ресторана';
   useEffect(() => {
-    document.title = 'Добавление ресторана · Бронирование столов';
-  }, []);
+    document.title = `${title} · Бронирование столов`;
+  }, [title]);
 
   function changeField(field, value) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -122,6 +127,23 @@ export function RestaurantEditor({ draft, setDraft, hostesses, setHostesses, onA
     setDraft((current) => ({ ...current, rooms: current.rooms.filter((room) => room.id !== id) }));
   }
 
+  function resetHostessForm() {
+    setHostessIndex(null);
+    setHostessName('');
+    setHostessEmail('');
+    setHostessPassword('');
+    setHostessError('');
+  }
+
+  function editHostess(index) {
+    const hostess = hostesses[index];
+    setHostessIndex(index);
+    setHostessName(hostess.fullName);
+    setHostessEmail(hostess.email);
+    setHostessPassword('');
+    setHostessError('');
+  }
+
   function confirmHostess(event) {
     event.preventDefault();
     const email = hostessEmail.trim().toLowerCase();
@@ -130,19 +152,20 @@ export function RestaurantEditor({ draft, setDraft, hostesses, setHostesses, onA
       setHostessError('Укажите ФИО хостеса.');
       return;
     }
-    if (hostesses.some((hostess) => hostess.email === email)) {
+    if (hostesses.some((hostess, index) => index !== hostessIndex && hostess.email.toLowerCase() === email)) {
       setHostessError('Этот логин уже добавлен.');
       return;
     }
-    if (hostessPassword.length < 8 || !hostessPassword.trim()) {
+    const previous = hostesses[hostessIndex];
+    const password = hostessPassword || previous?.password;
+    if ((!previous?.id || password) && (!password || password.length < 8 || !password.trim())) {
       setHostessError('В пароле должно быть не меньше 8 символов.');
       return;
     }
-    setHostesses((current) => [...current, { fullName, email, password: hostessPassword }]);
-    setHostessName('');
-    setHostessEmail('');
-    setHostessPassword('');
-    setHostessError('');
+    const confirmed = { ...previous, fullName, email, password };
+    setHostesses((current) => hostessIndex === null ? [...current, confirmed]
+      : current.map((hostess, index) => index === hostessIndex ? confirmed : hostess));
+    resetHostessForm();
     setSaveError('');
     setSaved(null);
   }
@@ -159,16 +182,22 @@ export function RestaurantEditor({ draft, setDraft, hostesses, setHostesses, onA
     setSaving(true);
     setSaveError('');
     setSaved(null);
-    const requestId = draft.requestId ?? crypto.randomUUID();
-    setDraft((current) => ({ ...current, requestId }));
+    const requestId = editing ? undefined : draft.requestId ?? crypto.randomUUID();
+    if (!editing) setDraft((current) => ({ ...current, requestId }));
     try {
-      const response = await fetch('/api/restaurants', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const endpoint = editing ? `/api/admin/restaurant?restaurantId=${draft.id}` : '/api/restaurants';
+      const response = await fetch(endpoint, {
+        method: editing ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json', ...(editing ? { 'If-Match': `"${draft.version}"` } : {}) },
         body: JSON.stringify({ ...draft, requestId, hostesses }),
       });
       const result = await response.json().catch(() => null);
       if (response.ok && Number.isInteger(result?.id)) {
+        if (editing) {
+          onEditSaved(result);
+          setSaved({ id: result.id, hostesses: 0 });
+          return;
+        }
         const created = result.hostessesCreated ?? 0;
         if (created !== hostesses.length) {
           setSaveError(`Ресторан №${result.id} сохранён. Сервер не подтвердил создание аккаунтов. Проверьте, что запущена обновлённая версия приложения.`);
@@ -178,13 +207,14 @@ export function RestaurantEditor({ draft, setDraft, hostesses, setHostesses, onA
         setHostesses([]);
         setSaved({ id: result.id, hostesses: created });
       } else if (response.status === 401 || response.status === 403) {
-        setSaveError('Для сохранения нужно открыть локальный редактор или войти как администратор.');
+        setSaveError(editing ? 'Редактирование доступно владельцу или менеджеру ресторана.'
+          : 'Создание ресторана доступно администратору.');
       } else {
         setSaveError(Object.values(result?.errors ?? {}).flat()[0]
           ?? result?.detail ?? 'Не удалось сохранить ресторан.');
       }
     } catch {
-      setSaveError('Сервер недоступен. Черновик сохранён в этой вкладке.');
+      setSaveError('Сервер недоступен. Введённые данные остались в форме.');
     } finally {
       savingRequest.current = false;
       setSaving(false);
@@ -193,10 +223,10 @@ export function RestaurantEditor({ draft, setDraft, hostesses, setHostesses, onA
 
   return (
     <main className="room-editor restaurant-editor">
-      <SiteHeader />
+      <SiteHeader onSignedOut={onSignedOut} />
       <fieldset className="restaurant-workspace" disabled={saving}>
         <header className="room-heading">
-          <h1>Добавление ресторана</h1>
+          <h1>{title}</h1>
         </header>
         <form id="restaurant-details-form" className="restaurant-card restaurant-fields"
           aria-labelledby="restaurant-details" onSubmit={saveRestaurant}>
@@ -305,23 +335,33 @@ export function RestaurantEditor({ draft, setDraft, hostesses, setHostesses, onA
             </label>
             <label>Пароль
               <input type="password" name="hostess-password" value={hostessPassword}
-                autoComplete="new-password" minLength={8} maxLength={1024} required
+                placeholder={hostesses[hostessIndex]?.id ? 'Оставьте пустым, чтобы сохранить пароль' : undefined}
+                autoComplete="new-password" minLength={8} maxLength={1024} required={hostessIndex === null}
                 onChange={(event) => { setHostessPassword(event.target.value); setHostessError(''); }} />
             </label>
             <button type="submit">Подтвердить</button>
+            {hostessIndex !== null && <button type="button" onClick={resetHostessForm}>Отмена</button>}
           </form>
           {hostessError && <p className="restaurant-error" role="alert">{hostessError}</p>}
           {hostesses.length > 0 && (
             <>
-              <p role="status">Хостесы добавлены в черновик. Нажмите «Сохранить» внизу страницы, чтобы создать аккаунты.</p>
+              <p role="status">{editing ? 'Изменения списка вступят в силу после сохранения ресторана.'
+                : 'Хостесы добавлены в черновик. Нажмите «Сохранить» внизу страницы, чтобы создать аккаунты.'}</p>
               <ul className="restaurant-rooms" aria-label="Хостесы для сохранения">
-                {hostesses.map(({ fullName, email }) => (
+                {hostesses.map(({ fullName, email }, index) => (
                   <li key={email}>
                     <div><strong>{fullName}</strong><div>{email}</div></div>
-                    <button type="button" className="restaurant-room-delete" aria-label={`Убрать хостеса ${email}`}
-                      onClick={() => setHostesses((current) => current.filter((hostess) => hostess.email !== email))}>
-                      Убрать
-                    </button>
+                    <div className="restaurant-room-actions">
+                      {editing && <button type="button" className="restaurant-room-edit"
+                        aria-label={`Редактировать хостеса ${email}`} onClick={() => editHostess(index)}>Редактировать</button>}
+                      <button type="button" className="restaurant-room-delete" aria-label={`Убрать хостеса ${email}`}
+                        onClick={() => {
+                          resetHostessForm();
+                          setHostesses((current) => current.filter((hostess) => hostess.email !== email));
+                        }}>
+                        {editing ? 'Удалить' : 'Убрать'}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -337,7 +377,7 @@ export function RestaurantEditor({ draft, setDraft, hostesses, setHostesses, onA
             Ресторан сохранён. Номер {saved.id}.
             {saved.hostesses > 0 && ` Аккаунтов хостесов создано — ${saved.hostesses}.`}
           </p>}
-          {!saveError && !saved && <p>Черновик хранится в этой вкладке.</p>}
+          {!saveError && !saved && !editing && <p>Черновик хранится в этой вкладке.</p>}
         </div>
       </fieldset>
     </main>

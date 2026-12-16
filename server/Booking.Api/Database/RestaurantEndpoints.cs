@@ -1,4 +1,4 @@
-using System.Net;
+using System.Security.Claims;
 using Npgsql;
 
 namespace Booking.Api.Database;
@@ -46,18 +46,16 @@ internal static class RestaurantEndpoints
     }
 
     private static async Task<IResult> SaveAsync(
-        RestaurantDraft draft, HttpContext context, IWebHostEnvironment environment, CancellationToken token)
+        RestaurantDraft draft, HttpContext context, CancellationToken token)
     {
         if (!IsSameOrigin(context.Request))
             return Results.StatusCode(StatusCodes.Status403Forbidden);
 
         var user = context.User;
-        var isAdministrator = user.IsInRole("administrator") || user.IsInRole("manager");
-        var localDevelopment = user.Identity?.IsAuthenticated != true
-            && environment.IsDevelopment() && IsLocalRequest(context);
-        if (!isAdministrator && !localDevelopment)
-            return Results.StatusCode(user.Identity?.IsAuthenticated == true
-                ? StatusCodes.Status403Forbidden : StatusCodes.Status401Unauthorized);
+        if (user.Identity?.IsAuthenticated != true)
+            return Results.Unauthorized();
+        if (!user.IsInRole("administrator") || !int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var ownerId))
+            return Results.StatusCode(403);
 
         var writer = context.RequestServices.GetService<RestaurantWriter>();
         if (writer is null)
@@ -65,7 +63,7 @@ internal static class RestaurantEndpoints
 
         try
         {
-            var id = await writer.SaveAsync(draft, token);
+            var id = await writer.SaveAsync(draft, ownerId, token);
             return Results.Json(new { id, hostessesCreated = draft.Hostesses?.Length ?? 0 },
                 statusCode: StatusCodes.Status201Created);
         }
@@ -77,6 +75,10 @@ internal static class RestaurantEndpoints
         {
             return Results.Problem("Этот черновик уже был сохранён с другими данными. Текущие изменения оставлены в черновике.",
                 statusCode: 409);
+        }
+        catch (BookingRequestException error)
+        {
+            return Results.Problem(detail: error.Message, statusCode: error.StatusCode);
         }
         catch (PostgresException error) when (error.ConstraintName == "staff_users_email_unique_idx")
         {
@@ -94,17 +96,6 @@ internal static class RestaurantEndpoints
             return Results.Problem("Не удалось сохранить ресторан. Проверьте подключение к базе и состояние миграций.",
                 statusCode: 503);
         }
-    }
-
-    private static bool IsLocalRequest(HttpContext context)
-    {
-        var remote = context.Connection.RemoteIpAddress;
-        if (remote is null || !IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote))
-            return false;
-
-        var host = context.Request.Host.Host.Trim('[', ']');
-        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-            || (IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address));
     }
 
     internal static bool IsSameOrigin(HttpRequest request)

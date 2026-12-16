@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Net.Mail;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -70,11 +71,13 @@ internal static class AccountEndpoints
             }
         });
         group.MapPost("/login", LoginAsync);
+        group.MapPost("/register", RegisterAsync);
         group.MapGet("/me", (HttpContext context) =>
             context.User.FindFirstValue(ClaimTypes.Role) is { } role && context.User.Identity?.Name is { } name
                 ? Results.Ok(new AccountProfile(role, name, context.User.FindFirstValue(ClaimTypes.Email)))
                 : Results.Unauthorized());
         group.MapGet("/account", AccountAsync);
+        group.MapPost("/account/bookings/{bookingId:int}/cancel", CancelBookingAsync);
         group.MapPost("/logout", LogoutAsync);
     }
 
@@ -91,6 +94,27 @@ internal static class AccountEndpoints
 
         var account = await store.ReadAccountAsync(id, role == "guest", token);
         return account is null ? Results.Unauthorized() : Results.Ok(account);
+    }
+
+    private static async Task<IResult> CancelBookingAsync(int bookingId, HttpContext context, CancellationToken token)
+    {
+        if (!RestaurantEndpoints.IsSameOrigin(context.Request))
+            return Results.StatusCode(403);
+        if (context.User.Identity?.IsAuthenticated != true)
+            return Results.Unauthorized();
+        if (!context.User.IsInRole("guest") || !int.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+            return Results.StatusCode(403);
+
+        var store = context.RequestServices.GetService<AccountStore>();
+        if (store is null)
+            return Results.StatusCode(503);
+
+        return await store.CancelBookingAsync(id, bookingId, token) switch
+        {
+            GuestCancellation.Cancelled => Results.NoContent(),
+            GuestCancellation.NotFound => Results.NotFound(),
+            _ => Results.Problem(detail: "Эту бронь уже нельзя отменить.", statusCode: 409),
+        };
     }
 
     private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext context, CancellationToken token)
@@ -121,6 +145,49 @@ internal static class AccountEndpoints
         if (Guid.TryParse(context.User.FindFirstValue(SessionClaim), out var previousId))
             await store.SignOutAsync(previousId, token);
 
+        SetSessionCookie(context, credentials, session);
+        return Results.Ok(profile);
+    }
+
+    private static async Task<IResult> RegisterAsync(RegisterRequest request, HttpContext context, CancellationToken token)
+    {
+        if (!RestaurantEndpoints.IsSameOrigin(context.Request))
+            return Results.StatusCode(403);
+        if (context.User.Identity?.IsAuthenticated == true)
+            return Results.Problem(detail: "Вы уже вошли в аккаунт.", statusCode: 409);
+
+        var name = request.Name?.Trim();
+        var phone = request.Phone?.Trim();
+        var email = request.Email?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(email)) email = null;
+        if (name is not { Length: > 0 and <= 50 } || name.Contains('\0'))
+            return Results.Problem(detail: "Введите имя длиной до 50 символов.", statusCode: 400);
+        if (phone is not { Length: 12 } || !phone.StartsWith("+7", StringComparison.Ordinal)
+            || !phone.Skip(2).All(char.IsAsciiDigit))
+            return Results.Problem(detail: "Введите телефон в формате +7XXXXXXXXXX.", statusCode: 400);
+        if (email is not null && (email.Length > 254 || !MailAddress.TryCreate(email, out var address)
+            || address.Address != email || email.Contains('\0')))
+            return Results.Problem(detail: "Введите действительный e-mail.", statusCode: 400);
+        if (request.Password is not { Length: >= 8 and <= 1024 } password || string.IsNullOrWhiteSpace(password))
+            return Results.Problem(detail: "Введите пароль длиной от 8 до 1024 символов.", statusCode: 400);
+        if (!request.Consent)
+            return Results.Problem(detail: "Подтвердите согласие на обработку данных.", statusCode: 400);
+
+        var store = context.RequestServices.GetService<AccountStore>();
+        var credentials = context.RequestServices.GetService<SigningCredentials>();
+        if (store is null || credentials is null)
+            return Results.StatusCode(503);
+
+        var session = await store.RegisterGuestAsync(name, phone, email, password, token);
+        if (session is null)
+            return Results.Problem(detail: "Телефон или e-mail уже используется. Войдите в аккаунт.", statusCode: 409);
+
+        SetSessionCookie(context, credentials, session);
+        return Results.Json(new AccountProfile("guest", name, email), statusCode: 201);
+    }
+
+    private static void SetSessionCookie(HttpContext context, SigningCredentials credentials, AccountSession session)
+    {
         var jwt = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Audience = TokenAudience,
@@ -132,7 +199,6 @@ internal static class AccountEndpoints
         var options = CookieOptionsFor(context);
         options.Expires = session.ExpiresAt;
         context.Response.Cookies.Append(CookieName, jwt, options);
-        return Results.Ok(profile);
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext context, CancellationToken token)
@@ -200,4 +266,5 @@ internal static class AccountEndpoints
     };
 
     internal sealed record LoginRequest(string? Login, string? Password);
+    internal sealed record RegisterRequest(string? Name, string? Phone, string? Email, string? Password, bool Consent);
 }

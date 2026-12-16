@@ -114,9 +114,9 @@ const GridDots = memo(function GridDots({ width, height, scale, originX, originY
   );
 });
 
-export function RoomEditor({ room, onSave, onCancel }) {
+export function RoomEditor({ room, onSave, onCancel, onSignedOut }) {
   const { plan, commit, step, canUndo, canRedo } = usePlan(room?.plan ?? emptyPlan);
-  const [tool, setTool] = useState(room ? 'select' : 'polygon');
+  const [tool, setTool] = useState(room?.plan?.outline ? 'select' : 'polygon');
   const [name, setName] = useState(room?.name ?? '');
   const [saveError, setSaveError] = useState('');
   const [draft, setDraft] = useState([]);
@@ -515,7 +515,7 @@ export function RoomEditor({ room, onSave, onCancel }) {
 
   return (
     <main className="room-editor" onKeyDown={onKeyDown}>
-      <SiteHeader />
+      <SiteHeader onSignedOut={onSignedOut} />
       <div className="room-workspace">
         <div className="room-heading room-heading-form">
           <div>

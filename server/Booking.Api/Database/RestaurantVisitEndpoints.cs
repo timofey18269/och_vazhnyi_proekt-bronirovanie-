@@ -37,6 +37,7 @@ internal static class RestaurantVisitEndpoints
         });
         visits.MapGet("", DetailsAsync);
         visits.MapGet("/tables/{tableId:int}/slots", SlotsAsync);
+        visits.MapGet("/tables/available", SearchTablesAsync);
         visits.MapPost("/bookings", BookAsync);
     }
 
@@ -74,6 +75,14 @@ internal static class RestaurantVisitEndpoints
         var store = context.RequestServices.GetService<GuestBookingStore>();
         return store is null ? Results.StatusCode(503) :
             Results.Ok(await store.ListSlotsAsync(restaurantId, tableId, date, token));
+    }
+
+    private static async Task<IResult> SearchTablesAsync(int restaurantId, DateOnly date, TimeOnly from, TimeOnly to, int guests,
+        HttpContext context, CancellationToken token)
+    {
+        var store = context.RequestServices.GetService<GuestBookingStore>();
+        return store is null ? Results.StatusCode(503) :
+            Results.Ok(new { tables = await store.SearchTablesAsync(restaurantId, date, from, to, guests, token) });
     }
 
     private static async Task<IResult> BookAsync(int restaurantId, GuestBookingRequest request,

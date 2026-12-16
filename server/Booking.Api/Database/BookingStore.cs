@@ -17,7 +17,7 @@ internal sealed class BookingStore(NpgsqlConnection connection, NpgsqlTransactio
     private static readonly IReadOnlyDictionary<BookingTable, Table> Tables = new Dictionary<BookingTable, Table>
     {
         [BookingTable.Restaurants] = new("restaurants", "id",
-            ["name", "description", "address", "phone", "time_zone", "creation_request_id", "creation_payload_hash"]),
+            ["name", "description", "address", "phone", "time_zone", "creation_request_id", "creation_payload_hash", "owner_admin_id"]),
         [BookingTable.WeeklyHours] = new("restaurant_weekly_hours", "id",
             ["restaurant_id", "day_of_week", "opens_at", "closes_at", "is_closed"]),
         [BookingTable.ScheduleExceptions] = new("restaurant_schedule_exceptions", "id",

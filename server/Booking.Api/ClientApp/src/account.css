@@ -83,3 +83,84 @@
 .account-bookings p {
   margin: 4px 0 0;
 }
+
+.account-restaurant-list {
+  margin-top: 12px;
+}
+
+.account-restaurant-list > li {
+  align-items: center;
+}
+
+.account-booking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.home-page .account-cancel-button {
+  color: #8e292f;
+  background: #fff2f2;
+  border-color: #e4b5b8;
+}
+
+.home-page .account-cancel-button:hover {
+  background: #ffe6e7;
+}
+
+.report-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.report-filters label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.report-filters select {
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--room-ink);
+  font: inherit;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.report-table :is(th, td) {
+  padding: 8px;
+  border-bottom: 1px solid var(--room-border);
+}
+
+.report-table td:last-child {
+  text-align: right;
+}
+
+@media (max-width: 520px) {
+  .report-table {
+    font-size: 0.875rem;
+  }
+
+  .report-table :is(th, td) {
+    padding: 6px 4px;
+  }
+
+  .report-table .home-button {
+    padding-inline: 8px;
+  }
+}
